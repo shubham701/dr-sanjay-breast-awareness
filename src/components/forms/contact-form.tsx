@@ -11,6 +11,7 @@ import { SITE_CONFIG } from "@/lib/constants";
 import {
   appointmentSchema,
   CONSULTATION_CONCERNS,
+  FIELD_HINTS,
   getTodayIsoLocal,
   buildWhatsAppUrl,
 } from "@/lib/schemas";
@@ -27,19 +28,27 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
   const {
     register,
     handleSubmit,
+    watch,
     getValues,
     trigger,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isSubmitted },
   } = useForm<ContactFormValues>({
     resolver: zodResolver(appointmentSchema),
-    mode: "onBlur",
+    mode: "onChange",
     defaultValues: {
+      name: "",
+      phone: "",
       concern: CONSULTATION_CONCERNS[0],
       preferredDate: "",
       website: "",
     },
   });
+
+  const nameValue = watch("name") ?? "";
+  const phoneValue = watch("phone") ?? "";
+  const showNameError = Boolean(errors.name && (isSubmitted || nameValue.trim() !== ""));
+  const showPhoneError = Boolean(errors.phone && (isSubmitted || phoneValue.trim() !== ""));
 
   const onSubmit = async (data: ContactFormValues) => {
     setServerError(null);
@@ -144,11 +153,15 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
           <Input
             id="contact-name"
             placeholder="Your full name"
-            aria-invalid={!!errors.name}
+            aria-invalid={showNameError}
             {...register("name")}
           />
-          {errors.name && (
-            <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>
+          {showNameError ? (
+            <p className="mt-1 text-xs text-red-600">{errors.name?.message}</p>
+          ) : (
+            <p className="mt-1 text-[11px] text-[#6B7280]">
+              {FIELD_HINTS.name}
+            </p>
           )}
         </div>
 
@@ -163,11 +176,15 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
             id="contact-phone"
             type="tel"
             placeholder="+91 98XXXXXXXX"
-            aria-invalid={!!errors.phone}
+            aria-invalid={showPhoneError}
             {...register("phone")}
           />
-          {errors.phone && (
-            <p className="mt-1 text-xs text-red-600">{errors.phone.message}</p>
+          {showPhoneError ? (
+            <p className="mt-1 text-xs text-red-600">{errors.phone?.message}</p>
+          ) : (
+            <p className="mt-1 text-[11px] text-[#6B7280]">
+              {FIELD_HINTS.phone}
+            </p>
           )}
         </div>
       </div>

@@ -224,10 +224,40 @@ test.describe("Full Site Automated Verification", () => {
         name: /Connect on WhatsApp with Name, Contact and Purpose/i,
       })
       .click();
+    const dialog = page.getByRole("dialog");
     await expect(
-      page.getByRole("heading", { name: "Connect via WhatsApp" })
+      dialog.getByRole("heading", { name: "Connect via WhatsApp" })
     ).toBeVisible();
-    await page.getByRole("button", { name: "Close WhatsApp dialog" }).click();
+
+    // Helper hints visible before input
+    await expect(
+      dialog.getByText(/Enter letters only, 2–80 characters/i)
+    ).toBeVisible();
+
+    // Live error on invalid name & dummy phone (0000000000)
+    const waName = dialog.getByLabel(/Your Name/i);
+    const waPhone = dialog.getByLabel(/Contact Number/i);
+    await waName.fill("1234");
+    await expect(
+      dialog.getByText(/Name should contain only letters and spaces/i)
+    ).toBeVisible();
+
+    // Clearing field back to empty hides the error message
+    await waName.fill("");
+    await expect(
+      dialog.getByText(/Name should contain only letters and spaces/i)
+    ).toBeHidden();
+
+    await waPhone.fill("0000000000");
+    await expect(
+      dialog.getByText(/Enter a valid mobile number/i)
+    ).toBeVisible();
+    await waPhone.fill("");
+    await expect(
+      dialog.getByText(/Enter a valid mobile number/i)
+    ).toBeHidden();
+
+    await dialog.getByRole("button", { name: "Close WhatsApp dialog" }).click();
   });
 
   test("exposed English / Hindi bilingual toggle translates UI live without shifting header", async ({

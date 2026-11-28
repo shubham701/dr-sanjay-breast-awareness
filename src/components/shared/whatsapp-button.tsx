@@ -4,10 +4,11 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Mail, MessageCircle, X, Send } from "lucide-react";
+import { Mail, MessageCircle, X, Send, Info } from "lucide-react";
 import { SITE_CONFIG } from "@/lib/constants";
 import {
   CONSULTATION_CONCERNS,
+  FIELD_HINTS,
   whatsappQuickSchema,
   buildWhatsAppUrl,
 } from "@/lib/schemas";
@@ -43,7 +44,6 @@ function openSmartGmailCompose() {
   const isAndroid = /Android/i.test(ua);
 
   if (isIOS) {
-    // Open Gmail iOS app directly to Compose; fallback to default Mail app if not installed
     window.location.href = `googlegmail:///co?to=${to}&subject=${subject}&body=${body}`;
     setTimeout(() => {
       window.location.href = `mailto:${to}?subject=${subject}&body=${body}`;
@@ -52,12 +52,10 @@ function openSmartGmailCompose() {
   }
 
   if (isAndroid) {
-    // Triggers Android's Gmail / Mail app directly without opening a blank browser tab
     window.location.href = `mailto:${to}?subject=${subject}&body=${body}`;
     return;
   }
 
-  // Desktop (Windows / macOS / Linux): open Gmail Web Compose directly in browser
   const gmailWebUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
     to
   )}&su=${subject}&body=${body}`;
@@ -70,14 +68,23 @@ export function WhatsAppButton() {
   const {
     register,
     handleSubmit,
+    watch,
     reset,
-    formState: { errors },
+    formState: { errors, isSubmitted },
   } = useForm<QuickFormValues>({
     resolver: zodResolver(whatsappQuickSchema),
+    mode: "onChange",
     defaultValues: {
+      name: "",
+      phone: "",
       purpose: CONSULTATION_CONCERNS[0],
     },
   });
+
+  const nameValue = watch("name") ?? "";
+  const phoneValue = watch("phone") ?? "";
+  const showNameError = Boolean(errors.name && (isSubmitted || nameValue.trim() !== ""));
+  const showPhoneError = Boolean(errors.phone && (isSubmitted || phoneValue.trim() !== ""));
 
   const onWhatsAppSubmit = (data: QuickFormValues) => {
     const url = buildWhatsAppUrl({
@@ -97,7 +104,6 @@ export function WhatsAppButton() {
         aria-label="Quick Connect Options"
         className="fixed right-3 bottom-5 z-40 flex flex-col items-end gap-2.5 sm:right-5"
       >
-        {/* Gmail Card */}
         <button
           type="button"
           onClick={openSmartGmailCompose}
@@ -110,7 +116,6 @@ export function WhatsAppButton() {
           <span className="hidden sm:inline">Gmail</span>
         </button>
 
-        {/* LinkedIn Card */}
         <a
           href={SITE_CONFIG.social.linkedin}
           target="_blank"
@@ -124,10 +129,12 @@ export function WhatsAppButton() {
           <span className="hidden sm:inline">LinkedIn</span>
         </a>
 
-        {/* WhatsApp Card */}
         <button
           type="button"
-          onClick={() => setWaOpen(true)}
+          onClick={() => {
+            reset();
+            setWaOpen(true);
+          }}
           aria-label="Connect on WhatsApp with Name, Contact and Purpose"
           className="flex items-center gap-2.5 rounded-full bg-[#25D366] px-4 py-3 text-xs font-semibold text-white shadow-lg transition-all duration-200 hover:-translate-x-1 hover:bg-[#1fb858] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D7C82] cursor-pointer"
         >
@@ -182,12 +189,17 @@ export function WhatsAppButton() {
                 <Input
                   id="wa-name"
                   placeholder="Enter your full name"
-                  aria-invalid={!!errors.name}
+                  aria-invalid={showNameError}
                   {...register("name")}
                 />
-                {errors.name && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {errors.name.message}
+                {showNameError ? (
+                  <p role="alert" className="mt-1 text-xs text-red-600">
+                    {errors.name?.message}
+                  </p>
+                ) : (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] text-[#6B7280]">
+                    <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{FIELD_HINTS.name}</span>
                   </p>
                 )}
               </div>
@@ -203,12 +215,17 @@ export function WhatsAppButton() {
                   id="wa-phone"
                   type="tel"
                   placeholder="+91 98XXXXXXXX"
-                  aria-invalid={!!errors.phone}
+                  aria-invalid={showPhoneError}
                   {...register("phone")}
                 />
-                {errors.phone && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {errors.phone.message}
+                {showPhoneError ? (
+                  <p role="alert" className="mt-1 text-xs text-red-600">
+                    {errors.phone?.message}
+                  </p>
+                ) : (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] text-[#6B7280]">
+                    <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{FIELD_HINTS.phone}</span>
                   </p>
                 )}
               </div>

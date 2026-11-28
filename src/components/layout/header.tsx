@@ -92,7 +92,7 @@ export function Header() {
             : "border-[#E5E7EB]/80 bg-white"
         )}
       >
-        <div className="mx-auto flex h-18 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-18 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-4 xl:px-8">
           {/* Brand Logo */}
           <Link
             href="/"

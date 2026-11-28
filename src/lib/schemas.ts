@@ -44,7 +44,6 @@ export function isValidRealPhone(raw: string): boolean {
   // Reject all identical digits (e.g. 0000000000) or 7+ repeated digits in a row
   if (/^(\d)\1+$/.test(digits) || /(\d)\1{6,}/.test(digits)) return false;
 
-  // Extract last 10 digits for Indian / dummy pattern checks
   const last10 = digits.slice(-10);
   if (DUMMY_PHONES.has(last10)) return false;
 
@@ -62,94 +61,105 @@ export function isValidRealPhone(raw: string): boolean {
   return /^\+[1-9]\d{7,14}$/.test(cleaned.replace(/[\s()-]/g, ""));
 }
 
-function hasSuspiciousLinkOrHtml(text: string): boolean {
+export function hasSuspiciousLinkOrHtml(text: string): boolean {
   return /(https?:\/\/|www\.|<script|<a\s|javascript:|data:text\/html)/i.test(
     text
   );
 }
 
+// === Centralized Reusable Field Validators (Single Source of Truth) ===
+
+export const nameFieldSchema = z
+  .string()
+  .trim()
+  .min(2, "Please enter your full name (at least 2 letters)")
+  .max(80, "Name cannot exceed 80 characters")
+  .regex(/^[a-zA-Z\s.'-]+$/, "Name should contain only letters and spaces")
+  .refine((val) => /[a-zA-Z]{2,}/.test(val.replace(/\s+/g, "")), {
+    message: "Please enter a valid full name",
+  })
+  .refine((val) => !/(.)\1{4,}/.test(val), {
+    message: "Please enter a valid real name",
+  });
+
+export const phoneFieldSchema = z
+  .string()
+  .trim()
+  .refine(isValidRealPhone, {
+    message:
+      "Enter a valid mobile number (e.g. +91 98XXXXXXXX). Repeated or dummy digits like 0000000000 are not allowed.",
+  });
+
+export const emailFieldSchema = z
+  .string()
+  .trim()
+  .email("Please enter a valid email address")
+  .refine(
+    (val) => {
+      if (!val) return true;
+      const domain = val.split("@")[1]?.toLowerCase();
+      return domain ? !DISPOSABLE_EMAIL_DOMAINS.has(domain) : false;
+    },
+    { message: "Disposable email addresses are not accepted" }
+  )
+  .optional()
+  .or(z.literal(""));
+
+export const preferredDateFieldSchema = z
+  .string()
+  .optional()
+  .or(z.literal(""))
+  .refine(
+    (val) => {
+      if (!val) return true;
+      return val >= getTodayIsoLocal();
+    },
+    { message: "Past dates cannot be selected. Choose today or a future date." }
+  )
+  .refine(
+    (val) => {
+      if (!val) return true;
+      const [y, m, d] = val.split("-").map(Number);
+      const date = new Date(y, m - 1, d);
+      return date.getDay() !== 0; // 0 = Sunday
+    },
+    { message: "Clinic Evening OPD is open Mon–Sat (closed on Sundays)." }
+  );
+
+export const messageFieldSchema = z
+  .string()
+  .trim()
+  .min(10, "Please share at least 10 characters about your concern")
+  .max(1000, "Message cannot exceed 1000 characters")
+  .refine((val) => !hasSuspiciousLinkOrHtml(val), {
+    message: "Links or HTML scripts are not allowed in the message.",
+  })
+  .refine((val) => !/(.)\1{7,}/.test(val), {
+    message: "Please enter a clear, genuine message.",
+  });
+
+// === Composed Form Schemas ===
+
 export const appointmentSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Please enter your full name (at least 2 characters)")
-    .max(80, "Name cannot exceed 80 characters")
-    .regex(/^[a-zA-Z\s.'-]+$/, "Name should contain only letters and spaces")
-    .refine((val) => !/(.)\1{4,}/.test(val), {
-      message: "Please enter a valid real name",
-    }),
-  phone: z
-    .string()
-    .trim()
-    .refine(isValidRealPhone, {
-      message:
-        "Enter a valid mobile number (e.g. +91 98XXXXXXXX). Repeated or dummy digits like 0000000000 are not allowed.",
-    }),
-  email: z
-    .string()
-    .trim()
-    .email("Please enter a valid email address")
-    .refine(
-      (val) => {
-        if (!val) return true;
-        const domain = val.split("@")[1]?.toLowerCase();
-        return domain ? !DISPOSABLE_EMAIL_DOMAINS.has(domain) : false;
-      },
-      { message: "Disposable email addresses are not accepted" }
-    )
-    .optional()
-    .or(z.literal("")),
+  name: nameFieldSchema,
+  phone: phoneFieldSchema,
+  email: emailFieldSchema,
   concern: z.string().min(1, "Please select a consultation purpose"),
-  preferredDate: z
-    .string()
-    .optional()
-    .or(z.literal(""))
-    .refine(
-      (val) => {
-        if (!val) return true;
-        return val >= getTodayIsoLocal();
-      },
-      { message: "Past dates cannot be selected. Choose today or a future date." }
-    )
-    .refine(
-      (val) => {
-        if (!val) return true;
-        const [y, m, d] = val.split("-").map(Number);
-        const date = new Date(y, m - 1, d);
-        return date.getDay() !== 0; // 0 = Sunday
-      },
-      { message: "Clinic Evening OPD is open Mon–Sat (closed on Sundays)." }
-    ),
-  message: z
-    .string()
-    .trim()
-    .min(10, "Please share at least 10 characters about your concern")
-    .max(1000, "Message cannot exceed 1000 characters")
-    .refine((val) => !hasSuspiciousLinkOrHtml(val), {
-      message: "Links or HTML scripts are not allowed in the message.",
-    })
-    .refine((val) => !/(.)\1{7,}/.test(val), {
-      message: "Please enter a clear, genuine message.",
-    }),
-  // Honeypot anti-bot field (must stay empty)
+  preferredDate: preferredDateFieldSchema,
+  message: messageFieldSchema,
   website: z.string().max(0).optional().or(z.literal("")),
 });
 
 export const whatsappQuickSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Please enter your name")
-    .max(80, "Name is too long")
-    .regex(/^[a-zA-Z\s.'-]+$/, "Name should contain only letters and spaces"),
-  phone: z
-    .string()
-    .trim()
-    .refine(isValidRealPhone, {
-      message: "Enter a valid 10-digit mobile number (not 0000000000)",
-    }),
+  name: nameFieldSchema,
+  phone: phoneFieldSchema,
   purpose: z.string().min(1, "Please select your purpose"),
 });
+
+export const FIELD_HINTS = {
+  name: "Enter letters only, 2–80 characters (e.g., Priya Sharma)",
+  phone: "10-digit Indian mobile (starts with 6–9) or +country code",
+} as const;
 
 export function buildWhatsAppUrl(params: {
   name: string;

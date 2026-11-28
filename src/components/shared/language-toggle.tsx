@@ -27,7 +27,7 @@ export function LanguageToggle({ className }: { className?: string }) {
         onClick={() => setLang("en")}
         aria-pressed={lang === "en"}
         className={cn(
-          "w-10 rounded-full py-1 text-center text-xs font-bold transition-colors cursor-pointer",
+          "w-9 rounded-full py-1 text-center text-xs font-bold transition-colors cursor-pointer",
           lang === "en"
             ? "bg-[#0D7C82] text-white shadow-xs"
             : "text-[#065A5F] hover:bg-white/70"
@@ -40,7 +40,7 @@ export function LanguageToggle({ className }: { className?: string }) {
         onClick={() => setLang("hi")}
         aria-pressed={lang === "hi"}
         className={cn(
-          "w-14 rounded-full py-1 text-center text-xs font-bold transition-colors cursor-pointer",
+          "w-12 rounded-full py-1 text-center text-xs font-bold transition-colors cursor-pointer",
           lang === "hi"
             ? "bg-[#C76E9F] text-white shadow-xs"
             : "text-[#065A5F] hover:bg-white/70"
