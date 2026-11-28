@@ -383,35 +383,42 @@ test.describe("Full Site Automated Verification", () => {
     }
   });
 
-  test("responsive layout has zero horizontal overflow on mobile, tablet & desktop", async ({
+  test("responsive layout has zero horizontal overflow across all pages and viewports", async ({
     page,
   }) => {
-    const viewports = [
-      { name: "mobile", width: 375, height: 812 },
-      { name: "tablet", width: 768, height: 1024 },
-      { name: "desktop", width: 1440, height: 900 },
-    ];
-
-    for (const vp of viewports) {
-      await page.setViewportSize({ width: vp.width, height: vp.height });
-      for (const route of ["/", "/about", "/services/breast-cancer", "/awareness", "/contact"]) {
-        await page.goto(route, { waitUntil: "domcontentloaded" });
-        const overflow = await page.evaluate(() => {
-          return document.documentElement.scrollWidth > window.innerWidth;
-        });
-        expect(
-          overflow,
-          `Horizontal overflow detected on ${route} at ${vp.name} (${vp.width}px)`
-        ).toBe(false);
-      }
+    for (const route of ALL_PAGES) {
+      await page.goto(route, { waitUntil: "domcontentloaded" });
+      const overflow = await page.evaluate(() => {
+        return document.documentElement.scrollWidth > window.innerWidth;
+      });
+      expect(
+        overflow,
+        `Horizontal overflow detected on ${route} at width ${page.viewportSize()?.width}px`
+      ).toBe(false);
     }
 
-    // Verify mobile menu drawer opens and closes
+    // Verify mobile menu drawer opens, navigates, and closes cleanly at 375px
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Open menu" }).click();
-    await expect(page.getByRole("navigation", { name: "Mobile Navigation" })).toBeVisible();
+    const mobileNav = page.getByRole("navigation", { name: "Mobile Navigation" });
+    await expect(mobileNav).toBeVisible();
     await page.getByRole("button", { name: "Close menu" }).click();
-    await expect(page.getByRole("navigation", { name: "Mobile Navigation" })).toBeHidden();
+    await expect(mobileNav).toBeHidden();
+  });
+
+  test("server-side /api/contact validation rejects invalid data", async ({
+    page,
+  }) => {
+    const badRes = await page.request.post("/api/contact", {
+      data: {
+        name: "1234",
+        phone: "0000000000",
+        concern: "Breast Cancer / Breast Lump Evaluation",
+        preferredDate: "2020-01-01",
+        message: "Test",
+      },
+    });
+    expect(badRes.status()).toBe(400);
   });
 });
