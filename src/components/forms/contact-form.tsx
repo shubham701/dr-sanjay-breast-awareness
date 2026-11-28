@@ -10,10 +10,14 @@ import { Input, Textarea } from "@/components/ui/input";
 import { SITE_CONFIG } from "@/lib/constants";
 import {
   appointmentSchema,
+  createAppointmentSchema,
   CONSULTATION_CONCERNS,
-  FIELD_HINTS,
-  NAME_DIGIT_BLOCKED_MSG,
+  CONSULTATION_CONCERN_LABELS,
+  LOCALIZED_FIELD_HINTS,
+  NAME_DIGIT_BLOCKED_MESSAGES,
+  PHONE_CHAR_BLOCKED_MESSAGES,
   filterNameDigits,
+  filterPhoneInput,
   getTodayIsoLocal,
   buildWhatsAppUrl,
 } from "@/lib/schemas";
@@ -27,6 +31,12 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
   const [submitted, setSubmitted] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [nameDigitNotice, setNameDigitNotice] = React.useState(false);
+  const [phoneCharNotice, setPhoneCharNotice] = React.useState(false);
+
+  const resolver = React.useMemo(
+    () => zodResolver(createAppointmentSchema(lang)),
+    [lang]
+  );
 
   const {
     register,
@@ -38,28 +48,68 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
     reset,
     formState: { errors, isSubmitting, isSubmitted },
   } = useForm<ContactFormValues>({
-    resolver: zodResolver(appointmentSchema),
+    resolver,
     mode: "onChange",
     defaultValues: {
       name: "",
       phone: "",
+      email: "",
       concern: CONSULTATION_CONCERNS[0],
       preferredDate: "",
+      message: "",
       website: "",
     },
   });
 
   const nameValue = watch("name") ?? "";
   const phoneValue = watch("phone") ?? "";
+  const emailValue = watch("email") ?? "";
+  const preferredDateValue = watch("preferredDate") ?? "";
+  const messageValue = watch("message") ?? "";
+
+  React.useEffect(() => {
+    if (isSubmitted) {
+      void trigger();
+      return;
+    }
+    if (nameValue.trim() !== "") void trigger("name");
+    if (phoneValue.trim() !== "") void trigger("phone");
+    if (emailValue.trim() !== "") void trigger("email");
+    if (preferredDateValue.trim() !== "") void trigger("preferredDate");
+    if (messageValue.trim() !== "") void trigger("message");
+  }, [
+    lang,
+    isSubmitted,
+    nameValue,
+    phoneValue,
+    emailValue,
+    preferredDateValue,
+    messageValue,
+    trigger,
+  ]);
+
   const showNameError =
     nameDigitNotice ||
     Boolean(errors.name && (isSubmitted || nameValue.trim() !== ""));
   const nameErrorText = nameDigitNotice
-    ? NAME_DIGIT_BLOCKED_MSG
+    ? NAME_DIGIT_BLOCKED_MESSAGES[lang]
     : errors.name?.message;
-  const showPhoneError = Boolean(
-    errors.phone && (isSubmitted || phoneValue.trim() !== "")
+
+  const showPhoneError =
+    phoneCharNotice ||
+    Boolean(errors.phone && (isSubmitted || phoneValue.trim() !== ""));
+  const phoneErrorText = phoneCharNotice
+    ? PHONE_CHAR_BLOCKED_MESSAGES[lang]
+    : errors.phone?.message;
+
+  const showEmailError = Boolean(
+    errors.email && (isSubmitted || emailValue.trim() !== "")
   );
+  const showMessageError = Boolean(
+    errors.message && (isSubmitted || messageValue.trim() !== "")
+  );
+
+  const hints = LOCALIZED_FIELD_HINTS[lang];
 
   const onSubmit = async (data: ContactFormValues) => {
     setServerError(null);
@@ -71,15 +121,22 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
       });
       const result = await response.json();
       if (!response.ok) {
-        throw new Error(result.error || "Unable to submit request");
+        throw new Error(
+          result.error ||
+            (isHi ? "अनुरोध सबमिट नहीं हो सका" : "Unable to submit request")
+        );
       }
       setSubmitted(true);
+      setNameDigitNotice(false);
+      setPhoneCharNotice(false);
       reset();
     } catch (err) {
       setServerError(
         err instanceof Error
           ? err.message
-          : "Something went wrong. Please call or WhatsApp the clinic directly."
+          : isHi
+            ? "कुछ गलत हो गया। कृपया सीधे क्लिनिक को कॉल या व्हाट्सएप करें।"
+            : "Something went wrong. Please call or WhatsApp the clinic directly."
       );
     }
   };
@@ -106,22 +163,42 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
           aria-hidden="true"
         />
         <h3 className="mt-4 text-xl font-bold text-[#111827]">
-          Appointment Request Received
+          {isHi
+            ? "अपॉइंटमेंट अनुरोध प्राप्त हुआ"
+            : "Appointment Request Received"}
         </h3>
         <p className="mt-2 text-sm text-[#4B5563] max-w-md mx-auto">
-          Thank you for reaching out. Our clinic team will contact you shortly
-          to confirm your evening OPD slot. For urgent queries, please call{" "}
-          <a
-            href={SITE_CONFIG.contact.phoneHref}
-            className="font-semibold text-[#0D7C82] underline"
-          >
-            {SITE_CONFIG.contact.phone}
-          </a>
-          .
+          {isHi ? (
+            <>
+              संपर्क करने के लिए धन्यवाद। हमारी क्लिनिक टीम आपके शाम के ओपीडी समय
+              की पुष्टि के लिए शीघ्र ही आपसे संपर्क करेगी। अत्यावश्यक सहायता के
+              लिए कृपया कॉल करें{" "}
+              <a
+                href={SITE_CONFIG.contact.phoneHref}
+                className="font-semibold text-[#0D7C82] underline"
+              >
+                {SITE_CONFIG.contact.phone}
+              </a>
+              ।
+            </>
+          ) : (
+            <>
+              Thank you for reaching out. Our clinic team will contact you
+              shortly to confirm your evening OPD slot. For urgent queries,
+              please call{" "}
+              <a
+                href={SITE_CONFIG.contact.phoneHref}
+                className="font-semibold text-[#0D7C82] underline"
+              >
+                {SITE_CONFIG.contact.phone}
+              </a>
+              .
+            </>
+          )}
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-3">
           <Button variant="secondary" onClick={() => setSubmitted(false)}>
-            Submit Another Request
+            {isHi ? "नया अनुरोध भेजें" : "Submit Another Request"}
           </Button>
           <a
             href={SITE_CONFIG.contact.whatsappHref}
@@ -130,7 +207,7 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
           >
             <Button variant="whatsapp">
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              Message on WhatsApp
+              {isHi ? "व्हाट्सएप पर संदेश भेजें" : "Message on WhatsApp"}
             </Button>
           </a>
         </div>
@@ -159,11 +236,12 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
             htmlFor="contact-name"
             className="mb-1.5 block text-sm font-medium text-[#374151]"
           >
-            Full Name <span className="text-red-600">*</span>
+            {isHi ? "पूरा नाम" : "Full Name"}{" "}
+            <span className="text-red-600">*</span>
           </label>
           <Input
             id="contact-name"
-            placeholder="Your full name"
+            placeholder={isHi ? "अपना पूरा नाम दर्ज करें" : "Your full name"}
             aria-invalid={showNameError}
             {...register("name", {
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -181,11 +259,11 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
             })}
           />
           {showNameError ? (
-            <p className="mt-1 text-xs text-red-600">{nameErrorText}</p>
-          ) : (
-            <p className="mt-1 text-[11px] text-[#6B7280]">
-              {FIELD_HINTS.name}
+            <p role="alert" className="mt-1 text-xs text-red-600">
+              {nameErrorText}
             </p>
+          ) : (
+            <p className="mt-1 text-[11px] text-[#6B7280]">{hints.name}</p>
           )}
         </div>
 
@@ -194,21 +272,36 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
             htmlFor="contact-phone"
             className="mb-1.5 block text-sm font-medium text-[#374151]"
           >
-            Phone / WhatsApp Number <span className="text-red-600">*</span>
+            {isHi ? "फ़ोन / व्हाट्सएप नंबर" : "Phone / WhatsApp Number"}{" "}
+            <span className="text-red-600">*</span>
           </label>
           <Input
             id="contact-phone"
             type="tel"
+            inputMode="tel"
             placeholder="+91 98XXXXXXXX"
             aria-invalid={showPhoneError}
-            {...register("phone")}
+            {...register("phone", {
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                const { sanitized, hadInvalidChars } = filterPhoneInput(
+                  e.target.value
+                );
+                if (hadInvalidChars) {
+                  e.target.value = sanitized;
+                  setValue("phone", sanitized, { shouldValidate: true });
+                  setPhoneCharNotice(true);
+                } else {
+                  setPhoneCharNotice(false);
+                }
+              },
+            })}
           />
           {showPhoneError ? (
-            <p className="mt-1 text-xs text-red-600">{errors.phone?.message}</p>
-          ) : (
-            <p className="mt-1 text-[11px] text-[#6B7280]">
-              {FIELD_HINTS.phone}
+            <p role="alert" className="mt-1 text-xs text-red-600">
+              {phoneErrorText}
             </p>
+          ) : (
+            <p className="mt-1 text-[11px] text-[#6B7280]">{hints.phone}</p>
           )}
         </div>
       </div>
@@ -219,17 +312,19 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
             htmlFor="contact-email"
             className="mb-1.5 block text-sm font-medium text-[#374151]"
           >
-            Email Address (Optional)
+            {isHi ? "ईमेल पता (वैकल्पिक)" : "Email Address (Optional)"}
           </label>
           <Input
             id="contact-email"
             type="email"
             placeholder="you@example.com"
-            aria-invalid={!!errors.email}
+            aria-invalid={showEmailError}
             {...register("email")}
           />
-          {errors.email && (
-            <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>
+          {showEmailError && (
+            <p role="alert" className="mt-1 text-xs text-red-600">
+              {errors.email?.message}
+            </p>
           )}
         </div>
 
@@ -238,7 +333,8 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
             htmlFor="contact-concern"
             className="mb-1.5 block text-sm font-medium text-[#374151]"
           >
-            Area of Consultation <span className="text-red-600">*</span>
+            {isHi ? "परामर्श का विषय" : "Area of Consultation"}{" "}
+            <span className="text-red-600">*</span>
           </label>
           <select
             id="contact-concern"
@@ -247,12 +343,14 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
           >
             {CONSULTATION_CONCERNS.map((c) => (
               <option key={c} value={c}>
-                {c}
+                {CONSULTATION_CONCERN_LABELS[c][lang]}
               </option>
             ))}
           </select>
           {errors.concern && (
-            <p className="mt-1 text-xs text-red-600">{errors.concern.message}</p>
+            <p role="alert" className="mt-1 text-xs text-red-600">
+              {errors.concern.message}
+            </p>
           )}
         </div>
       </div>
@@ -262,7 +360,9 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
           htmlFor="contact-date"
           className="mb-1.5 block text-sm font-medium text-[#374151]"
         >
-          Preferred Date (Mon–Sat Evening OPD)
+          {isHi
+            ? "पसंदीदा तारीख (सोम–शनि शाम ओपीडी)"
+            : "Preferred Date (Mon–Sat Evening OPD)"}
         </label>
         <Input
           id="contact-date"
@@ -274,7 +374,7 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
           {...register("preferredDate")}
         />
         {errors.preferredDate && (
-          <p className="mt-1 text-xs text-red-600">
+          <p role="alert" className="mt-1 text-xs text-red-600">
             {errors.preferredDate.message}
           </p>
         )}
@@ -285,17 +385,24 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
           htmlFor="contact-message"
           className="mb-1.5 block text-sm font-medium text-[#374151]"
         >
-          Brief Message or Symptoms <span className="text-red-600">*</span>
+          {isHi ? "संक्षिप्त संदेश या लक्षण" : "Brief Message or Symptoms"}{" "}
+          <span className="text-red-600">*</span>
         </label>
         <Textarea
           id="contact-message"
           rows={compact ? 3 : 4}
-          placeholder="Briefly share your reason for consultation or preferred evening time..."
-          aria-invalid={!!errors.message}
+          placeholder={
+            isHi
+              ? "कृपया परामर्श का कारण या शाम का पसंदीदा समय संक्षेप में लिखें..."
+              : "Briefly share your reason for consultation or preferred evening time..."
+          }
+          aria-invalid={showMessageError}
           {...register("message")}
         />
-        {errors.message && (
-          <p className="mt-1 text-xs text-red-600">{errors.message.message}</p>
+        {showMessageError && (
+          <p role="alert" className="mt-1 text-xs text-red-600">
+            {errors.message?.message}
+          </p>
         )}
       </div>
 
@@ -333,8 +440,9 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
       </div>
 
       <p className="text-center text-xs text-[#6B7280]">
-        Please do not share sensitive diagnostic reports in this form; bring
-        them during your clinic consultation.
+        {isHi
+          ? "कृपया इस फ़ॉर्म में संवेदनशील जांच रिपोर्ट साझा न करें; उन्हें क्लिनिक परामर्श के समय साथ लाएं।"
+          : "Please do not share sensitive diagnostic reports in this form; bring them during your clinic consultation."}
       </p>
     </form>
   );

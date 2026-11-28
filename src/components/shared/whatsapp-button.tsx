@@ -8,12 +8,17 @@ import { Mail, MessageCircle, X, Send, Info } from "lucide-react";
 import { SITE_CONFIG } from "@/lib/constants";
 import {
   CONSULTATION_CONCERNS,
-  FIELD_HINTS,
-  NAME_DIGIT_BLOCKED_MSG,
+  CONSULTATION_CONCERN_LABELS,
+  LOCALIZED_FIELD_HINTS,
+  NAME_DIGIT_BLOCKED_MESSAGES,
+  PHONE_CHAR_BLOCKED_MESSAGES,
   filterNameDigits,
+  filterPhoneInput,
   whatsappQuickSchema,
+  createWhatsappQuickSchema,
   buildWhatsAppUrl,
 } from "@/lib/schemas";
+import { useLanguage } from "@/components/providers/language-provider";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -65,18 +70,27 @@ function openSmartGmailCompose() {
 }
 
 export function WhatsAppButton() {
+  const { lang } = useLanguage();
+  const isHi = lang === "hi";
   const [waOpen, setWaOpen] = React.useState(false);
   const [nameDigitNotice, setNameDigitNotice] = React.useState(false);
+  const [phoneCharNotice, setPhoneCharNotice] = React.useState(false);
+
+  const resolver = React.useMemo(
+    () => zodResolver(createWhatsappQuickSchema(lang)),
+    [lang]
+  );
 
   const {
     register,
     handleSubmit,
     setValue,
     watch,
+    trigger,
     reset,
     formState: { errors, isSubmitted },
   } = useForm<QuickFormValues>({
-    resolver: zodResolver(whatsappQuickSchema),
+    resolver,
     mode: "onChange",
     defaultValues: {
       name: "",
@@ -87,15 +101,32 @@ export function WhatsAppButton() {
 
   const nameValue = watch("name") ?? "";
   const phoneValue = watch("phone") ?? "";
+
+  React.useEffect(() => {
+    if (!waOpen) return;
+    if (isSubmitted) {
+      void trigger();
+      return;
+    }
+    if (nameValue.trim() !== "") void trigger("name");
+    if (phoneValue.trim() !== "") void trigger("phone");
+  }, [lang, waOpen, isSubmitted, nameValue, phoneValue, trigger]);
+
   const showNameError =
     nameDigitNotice ||
     Boolean(errors.name && (isSubmitted || nameValue.trim() !== ""));
   const nameErrorText = nameDigitNotice
-    ? NAME_DIGIT_BLOCKED_MSG
+    ? NAME_DIGIT_BLOCKED_MESSAGES[lang]
     : errors.name?.message;
-  const showPhoneError = Boolean(
-    errors.phone && (isSubmitted || phoneValue.trim() !== "")
-  );
+
+  const showPhoneError =
+    phoneCharNotice ||
+    Boolean(errors.phone && (isSubmitted || phoneValue.trim() !== ""));
+  const phoneErrorText = phoneCharNotice
+    ? PHONE_CHAR_BLOCKED_MESSAGES[lang]
+    : errors.phone?.message;
+
+  const hints = LOCALIZED_FIELD_HINTS[lang];
 
   const onWhatsAppSubmit = (data: QuickFormValues) => {
     const url = buildWhatsAppUrl({
@@ -105,6 +136,8 @@ export function WhatsAppButton() {
     });
     window.open(url, "_blank", "noopener,noreferrer");
     setWaOpen(false);
+    setNameDigitNotice(false);
+    setPhoneCharNotice(false);
     reset();
   };
 
@@ -144,6 +177,7 @@ export function WhatsAppButton() {
           type="button"
           onClick={() => {
             setNameDigitNotice(false);
+            setPhoneCharNotice(false);
             reset();
             setWaOpen(true);
           }}
@@ -173,7 +207,7 @@ export function WhatsAppButton() {
                   id="wa-modal-title"
                   className="font-heading text-base font-bold text-[#111827]"
                 >
-                  Connect via WhatsApp
+                  {isHi ? "व्हाट्सएप से जुड़ें" : "Connect via WhatsApp"}
                 </h3>
               </div>
               <button
@@ -196,11 +230,14 @@ export function WhatsAppButton() {
                   htmlFor="wa-name"
                   className="mb-1 block text-xs font-semibold text-[#374151]"
                 >
-                  Your Name <span className="text-red-600">*</span>
+                  {isHi ? "आपका नाम" : "Your Name"}{" "}
+                  <span className="text-red-600">*</span>
                 </label>
                 <Input
                   id="wa-name"
-                  placeholder="Enter your full name"
+                  placeholder={
+                    isHi ? "अपना पूरा नाम दर्ज करें" : "Enter your full name"
+                  }
                   aria-invalid={showNameError}
                   {...register("name", {
                     onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -224,7 +261,7 @@ export function WhatsAppButton() {
                 ) : (
                   <p className="mt-1 flex items-center gap-1 text-[11px] text-[#6B7280]">
                     <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>{FIELD_HINTS.name}</span>
+                    <span>{hints.name}</span>
                   </p>
                 )}
               </div>
@@ -234,23 +271,38 @@ export function WhatsAppButton() {
                   htmlFor="wa-phone"
                   className="mb-1 block text-xs font-semibold text-[#374151]"
                 >
-                  Contact Number <span className="text-red-600">*</span>
+                  {isHi ? "संपर्क नंबर" : "Contact Number"}{" "}
+                  <span className="text-red-600">*</span>
                 </label>
                 <Input
                   id="wa-phone"
                   type="tel"
+                  inputMode="tel"
                   placeholder="+91 98XXXXXXXX"
                   aria-invalid={showPhoneError}
-                  {...register("phone")}
+                  {...register("phone", {
+                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                      const { sanitized, hadInvalidChars } = filterPhoneInput(
+                        e.target.value
+                      );
+                      if (hadInvalidChars) {
+                        e.target.value = sanitized;
+                        setValue("phone", sanitized, { shouldValidate: true });
+                        setPhoneCharNotice(true);
+                      } else {
+                        setPhoneCharNotice(false);
+                      }
+                    },
+                  })}
                 />
                 {showPhoneError ? (
                   <p role="alert" className="mt-1 text-xs text-red-600">
-                    {errors.phone?.message}
+                    {phoneErrorText}
                   </p>
                 ) : (
                   <p className="mt-1 flex items-center gap-1 text-[11px] text-[#6B7280]">
                     <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>{FIELD_HINTS.phone}</span>
+                    <span>{hints.phone}</span>
                   </p>
                 )}
               </div>
@@ -260,7 +312,8 @@ export function WhatsAppButton() {
                   htmlFor="wa-purpose"
                   className="mb-1 block text-xs font-semibold text-[#374151]"
                 >
-                  Purpose of Consultation <span className="text-red-600">*</span>
+                  {isHi ? "परामर्श का उद्देश्य" : "Purpose of Consultation"}{" "}
+                  <span className="text-red-600">*</span>
                 </label>
                 <select
                   id="wa-purpose"
@@ -269,7 +322,7 @@ export function WhatsAppButton() {
                 >
                   {CONSULTATION_CONCERNS.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {CONSULTATION_CONCERN_LABELS[c][lang]}
                     </option>
                   ))}
                 </select>
@@ -282,7 +335,7 @@ export function WhatsAppButton() {
 
               <Button type="submit" variant="whatsapp" className="w-full gap-2">
                 <Send className="h-4 w-4" aria-hidden="true" />
-                Continue to WhatsApp
+                {isHi ? "व्हाट्सएप पर आगे बढ़ें" : "Continue to WhatsApp"}
               </Button>
             </form>
           </div>

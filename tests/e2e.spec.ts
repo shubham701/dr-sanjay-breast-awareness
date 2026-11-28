@@ -250,6 +250,17 @@ test.describe("Full Site Automated Verification", () => {
     ).toBeHidden();
     await waName.fill("");
 
+    // Typing letters into Phone strips letters & shows professional message
+    await waPhone.fill("98ab");
+    await expect(waPhone).toHaveValue("98");
+    await expect(
+      dialog.getByText(/Letters and invalid characters are not allowed/i)
+    ).toBeVisible();
+    await waPhone.fill("");
+    await expect(
+      dialog.getByText(/Letters and invalid characters are not allowed/i)
+    ).toBeHidden();
+
     await waPhone.fill("0000000000");
     await expect(
       dialog.getByText(/Enter a valid mobile number \(e\.g\. \+91 98XXXXXXXX\)\./i)
@@ -260,6 +271,36 @@ test.describe("Full Site Automated Verification", () => {
     ).toBeHidden();
 
     await dialog.getByRole("button", { name: "Close WhatsApp dialog" }).click();
+  });
+
+  test("contact page and form translate to Hindi when Hindi language is selected", async ({
+    page,
+  }) => {
+    await page.goto("/contact", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "हिन्दी" }).click();
+
+    await expect(
+      page.getByRole("heading", { name: "संपर्क और अपॉइंटमेंट अनुरोध" })
+    ).toBeVisible();
+    await expect(page.getByLabel(/पूरा नाम/i)).toBeVisible();
+    await expect(page.getByLabel(/फ़ोन \/ व्हाट्सएप नंबर/i)).toBeVisible();
+
+    await page.getByLabel(/पूरा नाम/i).fill("123");
+    await expect(page.getByLabel(/पूरा नाम/i)).toHaveValue("");
+    await expect(
+      page.getByText(/नाम में अंक अनुमत नहीं हैं/i)
+    ).toBeVisible();
+
+    await page.getByLabel(/फ़ोन \/ व्हाट्सएप नंबर/i).fill("abc");
+    await expect(page.getByLabel(/फ़ोन \/ व्हाट्सएप नंबर/i)).toHaveValue("");
+    await expect(
+      page.getByText(/फ़ोन नंबर में अक्षर या अमान्य चिह्न अनुमत नहीं हैं/i)
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Contact & Appointment Request" })
+    ).toBeVisible();
   });
 
   test("exposed English / Hindi bilingual toggle translates UI live without shifting header", async ({
