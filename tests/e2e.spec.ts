@@ -167,7 +167,7 @@ test.describe("Full Site Automated Verification", () => {
     await page.getByLabel(/Phone \/ WhatsApp Number/i).fill("0000000000");
     await page.getByLabel(/Phone \/ WhatsApp Number/i).blur();
     await expect(
-      page.getByText(/Repeated or dummy digits like 0000000000 are not allowed/i)
+      page.getByText(/Enter a valid mobile number \(e\.g\. \+91 98XXXXXXXX\)\./i)
     ).toBeVisible();
 
     // Test phishing/URL rejection in message
@@ -234,27 +234,29 @@ test.describe("Full Site Automated Verification", () => {
       dialog.getByText(/Enter letters only, 2–80 characters/i)
     ).toBeVisible();
 
-    // Live error on invalid name & dummy phone (0000000000)
+    // Typing numbers into Name strips digits & shows professional message
     const waName = dialog.getByLabel(/Your Name/i);
     const waPhone = dialog.getByLabel(/Contact Number/i);
     await waName.fill("1234");
+    await expect(waName).toHaveValue("");
     await expect(
-      dialog.getByText(/Name should contain only letters and spaces/i)
+      dialog.getByText(/Numbers are not allowed\. Please enter a valid name/i)
     ).toBeVisible();
 
-    // Clearing field back to empty hides the error message
-    await waName.fill("");
+    // Typing valid letters clears the digit notice
+    await waName.fill("Priya");
     await expect(
-      dialog.getByText(/Name should contain only letters and spaces/i)
+      dialog.getByText(/Numbers are not allowed\. Please enter a valid name/i)
     ).toBeHidden();
+    await waName.fill("");
 
     await waPhone.fill("0000000000");
     await expect(
-      dialog.getByText(/Enter a valid mobile number/i)
+      dialog.getByText(/Enter a valid mobile number \(e\.g\. \+91 98XXXXXXXX\)\./i)
     ).toBeVisible();
     await waPhone.fill("");
     await expect(
-      dialog.getByText(/Enter a valid mobile number/i)
+      dialog.getByText(/Enter a valid mobile number \(e\.g\. \+91 98XXXXXXXX\)\./i)
     ).toBeHidden();
 
     await dialog.getByRole("button", { name: "Close WhatsApp dialog" }).click();

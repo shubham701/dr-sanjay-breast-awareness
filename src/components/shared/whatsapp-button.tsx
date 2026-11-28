@@ -9,6 +9,8 @@ import { SITE_CONFIG } from "@/lib/constants";
 import {
   CONSULTATION_CONCERNS,
   FIELD_HINTS,
+  NAME_DIGIT_BLOCKED_MSG,
+  filterNameDigits,
   whatsappQuickSchema,
   buildWhatsAppUrl,
 } from "@/lib/schemas";
@@ -64,10 +66,12 @@ function openSmartGmailCompose() {
 
 export function WhatsAppButton() {
   const [waOpen, setWaOpen] = React.useState(false);
+  const [nameDigitNotice, setNameDigitNotice] = React.useState(false);
 
   const {
     register,
     handleSubmit,
+    setValue,
     watch,
     reset,
     formState: { errors, isSubmitted },
@@ -83,8 +87,15 @@ export function WhatsAppButton() {
 
   const nameValue = watch("name") ?? "";
   const phoneValue = watch("phone") ?? "";
-  const showNameError = Boolean(errors.name && (isSubmitted || nameValue.trim() !== ""));
-  const showPhoneError = Boolean(errors.phone && (isSubmitted || phoneValue.trim() !== ""));
+  const showNameError =
+    nameDigitNotice ||
+    Boolean(errors.name && (isSubmitted || nameValue.trim() !== ""));
+  const nameErrorText = nameDigitNotice
+    ? NAME_DIGIT_BLOCKED_MSG
+    : errors.name?.message;
+  const showPhoneError = Boolean(
+    errors.phone && (isSubmitted || phoneValue.trim() !== "")
+  );
 
   const onWhatsAppSubmit = (data: QuickFormValues) => {
     const url = buildWhatsAppUrl({
@@ -132,6 +143,7 @@ export function WhatsAppButton() {
         <button
           type="button"
           onClick={() => {
+            setNameDigitNotice(false);
             reset();
             setWaOpen(true);
           }}
@@ -190,11 +202,24 @@ export function WhatsAppButton() {
                   id="wa-name"
                   placeholder="Enter your full name"
                   aria-invalid={showNameError}
-                  {...register("name")}
+                  {...register("name", {
+                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                      const { sanitized, hadDigits } = filterNameDigits(
+                        e.target.value
+                      );
+                      if (hadDigits) {
+                        e.target.value = sanitized;
+                        setValue("name", sanitized, { shouldValidate: true });
+                        setNameDigitNotice(true);
+                      } else {
+                        setNameDigitNotice(false);
+                      }
+                    },
+                  })}
                 />
                 {showNameError ? (
                   <p role="alert" className="mt-1 text-xs text-red-600">
-                    {errors.name?.message}
+                    {nameErrorText}
                   </p>
                 ) : (
                   <p className="mt-1 flex items-center gap-1 text-[11px] text-[#6B7280]">

@@ -12,6 +12,8 @@ import {
   appointmentSchema,
   CONSULTATION_CONCERNS,
   FIELD_HINTS,
+  NAME_DIGIT_BLOCKED_MSG,
+  filterNameDigits,
   getTodayIsoLocal,
   buildWhatsAppUrl,
 } from "@/lib/schemas";
@@ -24,10 +26,12 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
   const isHi = lang === "hi";
   const [submitted, setSubmitted] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
+  const [nameDigitNotice, setNameDigitNotice] = React.useState(false);
 
   const {
     register,
     handleSubmit,
+    setValue,
     watch,
     getValues,
     trigger,
@@ -47,8 +51,15 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
 
   const nameValue = watch("name") ?? "";
   const phoneValue = watch("phone") ?? "";
-  const showNameError = Boolean(errors.name && (isSubmitted || nameValue.trim() !== ""));
-  const showPhoneError = Boolean(errors.phone && (isSubmitted || phoneValue.trim() !== ""));
+  const showNameError =
+    nameDigitNotice ||
+    Boolean(errors.name && (isSubmitted || nameValue.trim() !== ""));
+  const nameErrorText = nameDigitNotice
+    ? NAME_DIGIT_BLOCKED_MSG
+    : errors.name?.message;
+  const showPhoneError = Boolean(
+    errors.phone && (isSubmitted || phoneValue.trim() !== "")
+  );
 
   const onSubmit = async (data: ContactFormValues) => {
     setServerError(null);
@@ -154,10 +165,23 @@ export function ContactForm({ compact = false }: { compact?: boolean }) {
             id="contact-name"
             placeholder="Your full name"
             aria-invalid={showNameError}
-            {...register("name")}
+            {...register("name", {
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                const { sanitized, hadDigits } = filterNameDigits(
+                  e.target.value
+                );
+                if (hadDigits) {
+                  e.target.value = sanitized;
+                  setValue("name", sanitized, { shouldValidate: true });
+                  setNameDigitNotice(true);
+                } else {
+                  setNameDigitNotice(false);
+                }
+              },
+            })}
           />
           {showNameError ? (
-            <p className="mt-1 text-xs text-red-600">{errors.name?.message}</p>
+            <p className="mt-1 text-xs text-red-600">{nameErrorText}</p>
           ) : (
             <p className="mt-1 text-[11px] text-[#6B7280]">
               {FIELD_HINTS.name}

@@ -74,7 +74,10 @@ export const nameFieldSchema = z
   .trim()
   .min(2, "Please enter your full name (at least 2 letters)")
   .max(80, "Name cannot exceed 80 characters")
-  .regex(/^[a-zA-Z\s.'-]+$/, "Name should contain only letters and spaces")
+  .regex(
+    /^[a-zA-Z\s.'-]+$/,
+    "Please enter a valid name. Numbers and special symbols are not allowed."
+  )
   .refine((val) => /[a-zA-Z]{2,}/.test(val.replace(/\s+/g, "")), {
     message: "Please enter a valid full name",
   })
@@ -82,12 +85,25 @@ export const nameFieldSchema = z
     message: "Please enter a valid real name",
   });
 
+export const NAME_DIGIT_BLOCKED_MSG =
+  "Numbers are not allowed. Please enter a valid name using letters only.";
+
+export function filterNameDigits(raw: string): {
+  sanitized: string;
+  hadDigits: boolean;
+} {
+  const hadDigits = /\d/.test(raw);
+  return {
+    sanitized: hadDigits ? raw.replace(/\d+/g, "") : raw,
+    hadDigits,
+  };
+}
+
 export const phoneFieldSchema = z
   .string()
   .trim()
   .refine(isValidRealPhone, {
-    message:
-      "Enter a valid mobile number (e.g. +91 98XXXXXXXX). Repeated or dummy digits like 0000000000 are not allowed.",
+    message: "Enter a valid mobile number (e.g. +91 98XXXXXXXX).",
   });
 
 export const emailFieldSchema = z
